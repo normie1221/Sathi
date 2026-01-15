@@ -1,0 +1,137 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id // Clerk user ID
+  email     String   @unique
+  name      String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  interviews        Interview[]
+  interviewSessions InterviewSession[]
+
+  @@index([email])
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model Interview {
+  id          String           @id @default(uuid())
+  title       String
+  description String?
+  type        InterviewType
+  difficulty  Difficulty
+  duration    Int              // in minutes
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  questions         InterviewQuestion[]
+  interviewSessions InterviewSession[]
+
+  @@index([userId])
+  @@index([type])
+  @@index([difficulty])
+}
+
+enum InterviewType {
+  TECHNICAL
+  BEHAVIORAL
+  SYSTEM_DESIGN
+  CODING
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+model Question {
+  id             String         @id @default(uuid())
+  text           String
+  type           InterviewType
+  difficulty     Difficulty
+  expectedAnswer String?
+  rubric         String[]       // Array of evaluation criteria
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  interviewQuestions InterviewQuestion[]
+  responses          Response[]
+
+  @@index([type])
+  @@index([difficulty])
+}
+
+model InterviewQuestion {
+  id          String   @id @default(uuid())
+  interviewId String
+  questionId  String
+  order       Int
+  createdAt   DateTime @default(now())
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  question  Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([interviewId, questionId])
+  @@index([interviewId])
+}
+
+model InterviewSession {
+  id          String        @id @default(uuid())
+  userId      String
+  interviewId String
+  status      SessionStatus @default(IN_PROGRESS)
+  startedAt   DateTime      @default(now())
+  completedAt DateTime?
+  score       Float?
+  feedback    String?
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interview Interview  @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  responses Response[]
+
+  @@index([userId])
+  @@index([interviewId])
+  @@index([status])
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+model Response {
+  id                 String   @id @default(uuid())
+  interviewSessionId String
+  questionId         String
+  answer             String
+  timeSpent          Int      // in seconds
+  score              Float?
+  feedback           String?
+  createdAt          DateTime @default(now())
+
+  interviewSession InterviewSession @relation(fields: [interviewSessionId], references: [id], onDelete: Cascade)
+  question         Question         @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([interviewSessionId])
+  @@index([questionId])
+}
