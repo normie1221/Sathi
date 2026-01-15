@@ -39,21 +39,51 @@ export const POST = asyncHandler(
     const body = await req.json();
     const validatedData = createInterviewSchema.parse(body);
 
-    const interview = await prisma.interview.create({
-      data: {
-        ...validatedData,
-        userId: user.userId,
-      },
-    });
+    try {
+      // Ensure user exists in database before creating interview
+      const dbUser = await prisma.user.findUnique({
+        where: { id: user.userId },
+      });
 
-    logger.info(`New interview created: ${interview.id} by user ${user.userId}`);
+      if (!dbUser) {
+        // Auto-create user if not exists
+        await prisma.user.create({
+          data: {
+            id: user.userId,
+            email: user.email,
+            name: user.name,
+          },
+        });
+        logger.info(`Auto-created user in database: ${user.userId}`);
+      }
 
-    return NextResponse.json(
-      {
-        message: 'Interview created successfully',
-        interview,
-      },
-      { status: 201 }
-    );
+      const interview = await prisma.interview.create({
+        data: {
+          ...validatedData,
+          userId: user.userId,
+        },
+      });
+
+      logger.info(`New interview created: ${interview.id} by user ${user.userId}`);
+
+      return NextResponse.json(
+        {
+          message: 'Interview created successfully',
+          interview,
+        },
+        { status: 201 }
+      );
+    } catch (error: any) {
+      logger.error('Error creating interview:', error);
+      
+      if (error.code === 'P2003') {
+        return NextResponse.json(
+          { error: 'User not found. Please try signing in again.' },
+          { status: 400 }
+        );
+      }
+      
+      throw error;
+    }
   })
 );

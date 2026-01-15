@@ -44,37 +44,31 @@ export async function POST(req: Request) {
 
   const eventType = evt.type;
 
-  if (eventType === 'user.created') {
+  if (eventType === 'user.created' || eventType === 'user.updated') {
     const { id, email_addresses, first_name, last_name, username } = evt.data;
 
     try {
-      await prisma.user.create({
-        data: {
+      // Use upsert to handle both create and update cases
+      await prisma.user.upsert({
+        where: { id },
+        update: {
+          email: email_addresses[0]?.email_address || '',
+          name: `${first_name || ''} ${last_name || ''}`.trim() || username || 'User',
+        },
+        create: {
           id,
           email: email_addresses[0]?.email_address || '',
           name: `${first_name || ''} ${last_name || ''}`.trim() || username || 'User',
         },
       });
+      
+      console.log(`✅ User ${eventType === 'user.created' ? 'created' : 'updated'}: ${id}`);
     } catch (error) {
-      console.error('Error creating user in database:', error);
-      return NextResponse.json({ error: 'Error creating user' }, { status: 500 });
-    }
-  }
-
-  if (eventType === 'user.updated') {
-    const { id, email_addresses, first_name, last_name, username } = evt.data;
-
-    try {
-      await prisma.user.update({
-        where: { id },
-        data: {
-          email: email_addresses[0]?.email_address || '',
-          name: `${first_name || ''} ${last_name || ''}`.trim() || username || 'User',
-        },
-      });
-    } catch (error) {
-      console.error('Error updating user in database:', error);
-      return NextResponse.json({ error: 'Error updating user' }, { status: 500 });
+      console.error(`❌ Error syncing user to database (${eventType}):`, error);
+      return NextResponse.json(
+        { error: 'Error syncing user to database' },
+        { status: 500 }
+      );
     }
   }
 
